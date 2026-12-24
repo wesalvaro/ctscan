@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Portable offline 3D DICOM CT scan volume viewer and multi-planar slicer running entirely in your browser with WebGL2.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none';">
+  <title>CT Volume Viewer — Offline 3D DICOM Slicer</title>
+  <style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+  <!-- Hidden File Pickers -->
+  <input id="input-folder" type="file" webkitdirectory directory multiple class="hidden" aria-label="Select DICOM folder">
+  <input id="input-files" type="file" multiple accept=".dcm,.dicom,.ima,.zip,application/dicom,application/zip" class="hidden" aria-label="Select DICOM files or ZIP">
+
+  <!-- Landing / Drop Screen -->
+  <main id="landing-view">
+    <div class="landing-shell">
+      <div class="landing-mark" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/>
+          <path d="M3 7l9 5 9-5"/>
+          <path d="M12 22V12"/>
+          <path d="M7.5 9.5L16.5 14.5" opacity="0.55"/>
+        </svg>
+      </div>
+      <h1 class="landing-title">CT Volume Viewer</h1>
+      <p class="landing-subtitle">
+        Explore DICOM CT scans in interactive 3D and slice cleanly through any anatomical plane. Runs completely offline in your browser — no server, no uploads.
+      </p>
+
+      <div id="landing-drop-card" class="drop-card">
+        <div class="drop-icon" aria-hidden="true">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </div>
+        <div class="drop-heading">Drop a DICOM folder, .dcm files, or .zip archive</div>
+        <div class="drop-hint">Supports uncompressed, RLE, JPEG Lossless, JPEG Baseline, and JPEG 2000 DICOMs</div>
+        <div class="drop-actions">
+          <button id="btn-open-folder" type="button" class="btn btn-primary">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+            </svg>
+            Open DICOM Folder
+          </button>
+          <button id="btn-open-files" type="button" class="btn btn-secondary">
+            Select Files / ZIP
+          </button>
+        </div>
+      </div>
+
+      <div class="landing-demo-row">
+        <span>Want to test the 3D slicer right away?</span>
+        <button id="btn-load-phantom" type="button" class="text-link-btn">Load synthetic head CT phantom</button>
+      </div>
+
+      <footer class="landing-footer">
+        <span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Zero network access
+        </span>
+        <span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          WebGL2 16-bit HU rendering
+        </span>
+        <span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+          Single-file portable HTML
+        </span>
+      </footer>
+    </div>
+  </main>
+
+  <!-- Main Viewer Workspace -->
+  <div id="workspace" class="hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-chip">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/>
+            <path d="M3 7l9 5 9-5"/>
+            <path d="M12 22V12"/>
+          </svg>
+          <span>CT Volume</span>
+        </div>
+        <select id="series-select" class="series-select" aria-label="Active DICOM Series"></select>
+      </div>
+
+      <div class="topbar-center">
+        <div class="segmented" role="group" aria-label="Viewport Layout">
+          <button id="btn-layout-split" type="button" class="active" data-layout="split">3D + Slices</button>
+          <button id="btn-layout-3d" type="button" data-layout="3d">3D Only</button>
+          <button id="btn-layout-quad" type="button" data-layout="quad">Quad</button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button id="btn-load-new" type="button" class="icon-btn" title="Open another DICOM folder">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+          Open Folder
+        </button>
+        <button id="btn-load-files-top" type="button" class="icon-btn" title="Select DICOM files or ZIP">
+          Files
+        </button>
+        <button id="btn-toggle-inspector" type="button" class="icon-btn active" title="Toggle inspector panel">
+          Controls
+        </button>
+      </div>
+    </header>
+
+    <div class="stage-container">
+      <div id="viewport-area" class="viewport-area">
+        <!-- 3D Volume Viewport -->
+        <section class="viewport-3d" aria-label="3D Volume Viewport">
+          <canvas id="gl-canvas"></canvas>
+
+          <div class="hud-top-left">
+            <div id="hud-series-name" class="hud-badge-title"></div>
+            <div id="hud-series-dims" class="hud-badge-sub mono"></div>
+            <div class="hud-controls-hint">Drag: Orbit · Shift+Drag: Pan · Scroll: Zoom</div>
+          </div>
+
+          <div class="hud-top-right">
+            <canvas id="gizmo-canvas" title="Click any axis to snap view"></canvas>
+            <div class="view-snap-row">
+              <button id="snap-front" type="button" title="Anterior / Front view">Front</button>
+              <button id="snap-side" type="button" title="Left lateral view">Side</button>
+              <button id="snap-top" type="button" title="Superior / Top view">Top</button>
+              <button id="snap-reset" type="button" title="Reset camera (R)">Reset</button>
+            </div>
+          </div>
+
+          <div id="preset-dock" class="preset-dock" role="toolbar" aria-label="Rendering Presets"></div>
+        </section>
+
+        <!-- Synchronized 2D Multi-Planar Slices -->
+        <div class="mpr-column" aria-label="2D Multi-Planar Slices">
+          <div class="mpr-pane">
+            <canvas id="mpr-axial" class="mpr-canvas"></canvas>
+            <div class="mpr-label"><span class="axis-dot axial"></span>Axial</div>
+            <div id="readout-mpr-axial" class="mpr-slice-readout mono"></div>
+            <div id="probe-axial" class="mpr-probe mono hidden"></div>
+          </div>
+          <div class="mpr-pane">
+            <canvas id="mpr-coronal" class="mpr-canvas"></canvas>
+            <div class="mpr-label"><span class="axis-dot coronal"></span>Coronal</div>
+            <div id="readout-mpr-coronal" class="mpr-slice-readout mono"></div>
+            <div id="probe-coronal" class="mpr-probe mono hidden"></div>
+          </div>
+          <div class="mpr-pane">
+            <canvas id="mpr-sagittal" class="mpr-canvas"></canvas>
+            <div class="mpr-label"><span class="axis-dot sagittal"></span>Sagittal</div>
+            <div id="readout-mpr-sagittal" class="mpr-slice-readout mono"></div>
+            <div id="probe-sagittal" class="mpr-probe mono hidden"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Controls Inspector -->
+      <aside id="inspector-panel" class="inspector" aria-label="Volume Slicing & Rendering Controls">
+        <!-- Section 1: 3D Slicing -->
+        <section class="inspector-section">
+          <div class="section-header">
+            <span class="section-title">3D Slicing</span>
+            <button id="btn-reset-cuts" type="button" class="btn-ghost">Reset Cuts</button>
+          </div>
+
+          <div class="cut-preset-grid" role="group" aria-label="Quick Slice Presets">
+            <button type="button" class="cut-chip active" data-cut="full">Full Head</button>
+            <button type="button" class="cut-chip" data-cut="axial">Axial Half</button>
+            <button type="button" class="cut-chip" data-cut="coronal">Face Cut</button>
+            <button type="button" class="cut-chip" data-cut="sagittal">Mid-Sagittal</button>
+            <button type="button" class="cut-chip" data-cut="corner">Corner Cut</button>
+            <button type="button" class="cut-chip" data-cut="slab">Axial Slab</button>
+          </div>
+
+          <div class="slice-axis-block">
+            <div class="control-row-head">
+              <span class="control-label"><span class="axis-dot axial"></span>Axial (Bottom ↔ Top)</span>
+              <span id="val-axial-range" class="control-value mono">0 – 100%</span>
+            </div>
+            <div id="mount-range-axial"></div>
+          </div>
+
+          <div class="slice-axis-block">
+            <div class="control-row-head">
+              <span class="control-label"><span class="axis-dot coronal"></span>Coronal (Back ↔ Front)</span>
+              <span id="val-coronal-range" class="control-value mono">0 – 100%</span>
+            </div>
+            <div id="mount-range-coronal"></div>
+          </div>
+
+          <div class="slice-axis-block">
+            <div class="control-row-head">
+              <span class="control-label"><span class="axis-dot sagittal"></span>Sagittal (Right ↔ Left)</span>
+              <span id="val-sagittal-range" class="control-value mono">0 – 100%</span>
+            </div>
+            <div id="mount-range-sagittal"></div>
+          </div>
+
+          <label class="toggle-row" for="toggle-cut-cap">
+            <span>
+              CT Cross-Section on Cut
+              <small>Draws crisp grayscale CT slice on cut faces</small>
+            </span>
+            <span class="switch">
+              <input id="toggle-cut-cap" type="checkbox" checked>
+              <span class="switch-track"></span>
+            </span>
+          </label>
+
+          <label class="toggle-row" for="toggle-guides">
+            <span>
+              3D Slice Plane Guides
+              <small>Subtle bounding frame around active cuts</small>
+            </span>
+            <span class="switch">
+              <input id="toggle-guides" type="checkbox" checked>
+              <span class="switch-track"></span>
+            </span>
+          </label>
+
+          <label class="toggle-row" for="toggle-oblique">
+            <span>
+              Oblique Angled Cut Plane
+              <small>Slice at any custom yaw &amp; tilt angle</small>
+            </span>
+            <span class="switch">
+              <input id="toggle-oblique" type="checkbox">
+              <span class="switch-track"></span>
+            </span>
+          </label>
+
+          <div id="oblique-controls" class="oblique-panel hidden">
+            <div class="slider-group">
+              <div class="control-row-head">
+                <span class="control-label">Cut Depth</span>
+                <span id="val-oblique-offset" class="control-value mono">0 mm</span>
+              </div>
+              <input id="range-oblique-offset" type="range" class="styled-range" min="-0.60" max="0.60" step="0.005" value="0">
+            </div>
+            <div class="slider-group">
+              <div class="control-row-head">
+                <span class="control-label">Yaw Angle</span>
+                <span id="val-oblique-yaw" class="control-value mono">35°</span>
+              </div>
+              <input id="range-oblique-yaw" type="range" class="styled-range" min="-180" max="180" step="1" value="35">
+            </div>
+            <div class="slider-group">
+              <div class="control-row-head">
+                <span class="control-label">Tilt Pitch</span>
+                <span id="val-oblique-pitch" class="control-value mono">15°</span>
+              </div>
+              <input id="range-oblique-pitch" type="range" class="styled-range" min="-85" max="85" step="1" value="15">
+            </div>
+          </div>
+        </section>
+
+        <!-- Section 2: Volume Appearance -->
+        <section class="inspector-section">
+          <div class="section-header">
+            <span class="section-title">Volume Appearance</span>
+            <button id="btn-reset-appearance" type="button" class="btn-ghost">Reset</button>
+          </div>
+
+          <div class="histogram-wrap">
+            <canvas id="histogram-canvas"></canvas>
+          </div>
+
+          <div class="slider-group">
+            <div class="control-row-head">
+              <span class="control-label">Threshold Shift</span>
+              <span id="val-hu-shift" class="control-value mono">0 HU</span>
+            </div>
+            <input id="range-hu-shift" type="range" class="styled-range" min="-450" max="650" step="5" value="0">
+          </div>
+
+          <div class="slider-group">
+            <div class="control-row-head">
+              <span class="control-label">Opacity / Density</span>
+              <span id="val-density" class="control-value mono">100%</span>
+            </div>
+            <input id="range-density" type="range" class="styled-range" min="0.2" max="2.5" step="0.02" value="1.0">
+          </div>
+
+          <div class="slider-group">
+            <div class="control-row-head">
+              <span class="control-label">Surface Lighting</span>
+              <span id="val-shading" class="control-value mono">85%</span>
+            </div>
+            <input id="range-shading" type="range" class="styled-range" min="0" max="1" step="0.02" value="0.85">
+          </div>
+        </section>
+
+        <!-- Section 3: Cross-Section Window / Level -->
+        <section class="inspector-section">
+          <div class="section-header">
+            <span class="section-title">CT Slice Window / Level</span>
+          </div>
+
+          <div id="wl-presets" class="wl-presets"></div>
+
+          <div class="slider-group">
+            <div class="control-row-head">
+              <span class="control-label">Window Width</span>
+              <span id="val-slice-window" class="control-value mono">2500</span>
+            </div>
+            <input id="range-slice-window" type="range" class="styled-range" min="40" max="4500" step="10" value="2500">
+          </div>
+
+          <div class="slider-group">
+            <div class="control-row-head">
+              <span class="control-label">Window Level</span>
+              <span id="val-slice-level" class="control-value mono">500</span>
+            </div>
+            <input id="range-slice-level" type="range" class="styled-range" min="-1000" max="2000" step="10" value="500">
+          </div>
+        </section>
+
+        <!-- Section 4: Scan Technical Details (Zero PHI) -->
+        <section class="inspector-section">
+          <div class="section-header">
+            <span class="section-title">Scan Geometry</span>
+          </div>
+          <dl id="meta-grid" class="meta-grid mono"></dl>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Global Drag-and-Drop Overlay -->
+  <div id="global-drop-overlay" class="hidden">
+    <div class="global-drop-box">
+      <h2>Drop DICOM files to open</h2>
+      <p>Folder, .dcm images, or .zip archive — processed 100% offline</p>
+    </div>
+  </div>
+
+  <!-- Non-blocking Loading Progress Overlay -->
+  <div id="loading-overlay" class="hidden">
+    <div class="loading-card">
+      <div class="loading-title">Loading DICOM Scan</div>
+      <div id="loading-message" class="loading-message">Preparing…</div>
+      <div class="progress-track">
+        <div id="loading-progress" class="progress-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Non-blocking Error / Notice Toast -->
+  <div id="toast-banner" class="hidden" role="status" aria-live="polite"></div>
+
+  <script>/*__INLINE_JS__*/</script>
+</body>
+</html>

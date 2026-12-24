@@ -1,0 +1,22 @@
+{
+  "name": "ct-volume-viewer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Offline single-file 3D DICOM CT volume viewer and multi-planar slicer",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cornerstonejs/codec-openjpeg": "^0.1.1",
+    "dicom-parser": "^1.8.21",
+    "fflate": "^0.8.0",
+    "jpeg-lossless-decoder-js": "^2.0.7"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.5",
+    "typescript": "^5.8.0"
+  }
+}

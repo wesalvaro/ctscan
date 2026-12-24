@@ -1,0 +1,9 @@
+node_modules/
+package-lock.json
+dist/
+.DS_Store
+result
+result-*
+*.dcm
+*.nii
+*.nii.gz
