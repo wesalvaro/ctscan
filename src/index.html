@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Portable offline 3D DICOM CT scan volume viewer and multi-planar slicer running entirely in your browser with WebGL2.">
   <meta name="theme-color" content="#12151a">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -192,8 +192,15 @@
         </div>
       </div>
 
-      <!-- Right Controls Inspector -->
+      <!-- Right Controls Inspector (Bottom Sheet on Mobile) -->
       <aside id="inspector-panel" class="inspector" aria-label="Volume Slicing & Rendering Controls">
+        <div class="inspector-sheet-bar">
+          <span class="sheet-grabber" aria-hidden="true"></span>
+          <div class="sheet-bar-row">
+            <span class="sheet-bar-title">Slicing &amp; Controls</span>
+            <button id="btn-close-inspector" type="button" class="sheet-done-btn">Done</button>
+          </div>
+        </div>
         <!-- Section 1: 3D Slicing -->
         <section class="inspector-section">
           <div class="section-header">

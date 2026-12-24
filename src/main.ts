@@ -374,10 +374,35 @@ class CtViewerApp {
     });
 
     const toggleInspBtn = mustEl<HTMLButtonElement>('btn-toggle-inspector');
-    toggleInspBtn.addEventListener('click', () => {
-      const collapsed = this.inspectorPanel.classList.toggle('collapsed');
-      toggleInspBtn.classList.toggle('active', !collapsed);
+    const closeInspBtn = mustEl<HTMLButtonElement>('btn-close-inspector');
+
+    const setInspectorOpen = (open: boolean) => {
+      this.inspectorPanel.classList.toggle('collapsed', !open);
+      toggleInspBtn.classList.toggle('active', open);
+      this.workspace.classList.toggle(
+        'mobile-sheet-open',
+        open && window.innerWidth <= 780
+      );
       requestAnimationFrame(() => this.resizeViewports());
+    };
+
+    // Start with controls collapsed on mobile phones so the full 3D head is visible immediately
+    if (window.innerWidth <= 780) {
+      setInspectorOpen(false);
+    }
+
+    toggleInspBtn.addEventListener('click', () => {
+      const isCurrentlyCollapsed = this.inspectorPanel.classList.contains('collapsed');
+      setInspectorOpen(isCurrentlyCollapsed);
+    });
+
+    closeInspBtn.addEventListener('click', () => {
+      setInspectorOpen(false);
+    });
+
+    window.addEventListener('resize', () => {
+      const open = !this.inspectorPanel.classList.contains('collapsed');
+      this.workspace.classList.toggle('mobile-sheet-open', open && window.innerWidth <= 780);
     });
 
     // Camera snap buttons

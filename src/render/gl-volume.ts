@@ -469,8 +469,11 @@ export class VolumeRenderer {
 
     const { camPos, right, up, forward } = this.computeCameraBasis();
     const fovRad = (this.fovDeg * Math.PI) / 180;
-    const tanHalfFov = Math.tan(fovRad * 0.5);
+    const baseTanHalfFov = Math.tan(fovRad * 0.5);
     const aspect = width / height;
+    // Widen vertical FOV on narrow portrait viewports so the full head stays framed
+    const tanHalfFov = aspect < 1.0 ? baseTanHalfFov / Math.max(0.52, aspect) : baseTanHalfFov;
+    const effectiveFovRad = 2.0 * Math.atan(tanHalfFov);
 
     // Studio key light slightly upper-right of viewer, cool fill light lower-left
     const lightDir = normalize([
@@ -552,7 +555,7 @@ export class VolumeRenderer {
 
     // Draw subtle 3D slicing wireframe overlay when any cut plane is active
     if (this.clip.showGuides) {
-      this.renderGuides(camPos, right, up, forward, fovRad, aspect, vol.boxHalf);
+      this.renderGuides(camPos, right, up, forward, effectiveFovRad, aspect, vol.boxHalf);
     }
   }
 
@@ -671,30 +674,81 @@ export class VolumeRenderer {
   }
 
   private setupPointerControls(): void {
-    let dragging = false;
-    let mode: 'orbit' | 'pan' = 'orbit';
-    let lastX = 0;
-    let lastY = 0;
+    const pointers = new Map<number, { x: number; y: number }>();
+    let dragMode: 'orbit' | 'pan' = 'orbit';
+    let lastSingleX = 0;
+    let lastSingleY = 0;
+    let lastPinchDist = 0;
+    let lastPinchMidX = 0;
+    let lastPinchMidY = 0;
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
+    const getPinchMetrics = () => {
+      const pts = Array.from(pointers.values());
+      const a = pts[0];
+      const b = pts[1];
+      return {
+        dist: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
+        midX: (a.x + b.x) * 0.5,
+        midY: (a.y + b.y) * 0.5,
+      };
+    };
+
     this.canvas.addEventListener('pointerdown', (e) => {
-      dragging = true;
-      mode = e.button === 2 || e.shiftKey ? 'pan' : 'orbit';
-      lastX = e.clientX;
-      lastY = e.clientY;
-      this.canvas.setPointerCapture(e.pointerId);
-      this.canvas.style.cursor = mode === 'pan' ? 'move' : 'grabbing';
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try {
+        this.canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if capture is unsupported
+      }
+
+      if (pointers.size === 1) {
+        dragMode = e.button === 2 || e.shiftKey ? 'pan' : 'orbit';
+        lastSingleX = e.clientX;
+        lastSingleY = e.clientY;
+        this.canvas.style.cursor = dragMode === 'pan' ? 'move' : 'grabbing';
+      } else if (pointers.size === 2) {
+        const m = getPinchMetrics();
+        lastPinchDist = m.dist;
+        lastPinchMidX = m.midX;
+        lastPinchMidY = m.midY;
+      }
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - lastX;
-      const dy = e.clientY - lastY;
-      lastX = e.clientX;
-      lastY = e.clientY;
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-      if (mode === 'orbit') {
+      if (pointers.size >= 2) {
+        const m = getPinchMetrics();
+        const scaleRatio = lastPinchDist / m.dist;
+        const dx = m.midX - lastPinchMidX;
+        const dy = m.midY - lastPinchMidY;
+        lastPinchDist = m.dist;
+        lastPinchMidX = m.midX;
+        lastPinchMidY = m.midY;
+
+        const { right, up } = this.computeCameraBasis();
+        const panScale = this.camera.distance * 0.0016;
+        this.setCamera(
+          {
+            distance: this.camera.distance * scaleRatio,
+            panX: this.camera.panX - right[0] * dx * panScale + up[0] * dy * panScale,
+            panY: this.camera.panY - right[1] * dx * panScale + up[1] * dy * panScale,
+            panZ: this.camera.panZ - right[2] * dx * panScale + up[2] * dy * panScale,
+          },
+          true
+        );
+        return;
+      }
+
+      const dx = e.clientX - lastSingleX;
+      const dy = e.clientY - lastSingleY;
+      lastSingleX = e.clientX;
+      lastSingleY = e.clientY;
+
+      if (dragMode === 'orbit') {
         this.setCamera(
           {
             yaw: this.camera.yaw - dx * 0.0075,
@@ -716,15 +770,23 @@ export class VolumeRenderer {
       }
     });
 
-    const endDrag = () => {
-      if (!dragging) return;
-      dragging = false;
-      this.canvas.style.cursor = 'grab';
-      this.requestRender(false);
+    const endPointer = (e: PointerEvent) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.delete(e.pointerId);
+      if (pointers.size === 1) {
+        // Seamless transition back to single-finger orbit with zero jump
+        const [rem] = Array.from(pointers.values());
+        lastSingleX = rem.x;
+        lastSingleY = rem.y;
+        dragMode = 'orbit';
+      } else if (pointers.size === 0) {
+        this.canvas.style.cursor = 'grab';
+        this.requestRender(false);
+      }
     };
 
-    this.canvas.addEventListener('pointerup', endDrag);
-    this.canvas.addEventListener('pointercancel', endDrag);
+    this.canvas.addEventListener('pointerup', endPointer);
+    this.canvas.addEventListener('pointercancel', endPointer);
 
     this.canvas.addEventListener(
       'wheel',
