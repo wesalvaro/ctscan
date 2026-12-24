@@ -2,6 +2,8 @@
 
 A portable, 100% offline, single-file static website for exploring DICOM (`.dcm`) CT scans in interactive 3D and slicing through any anatomical plane — directly in the browser with no local server, no uploads, and no architecture-dependent binaries.
 
+**Live viewer (client-side only, zero uploads):** https://wesalvaro.github.io/ctscan/
+
 ## Features
 
 - **100% Offline & Portable (`dist/index.html`)**: Bundles into a single self-contained HTML file (~485 KB) with strict CSP (`connect-src 'none'`). Open it directly via `file://` by double-clicking `dist/index.html`, or deploy it to any static file host (GitHub Pages, S3, Cloudflare Pages, Nginx).
