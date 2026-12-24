@@ -55,19 +55,20 @@ declare module 'dicom-parser' {
 }
 
 declare module 'jpeg-lossless-decoder-js' {
-  interface LosslessDecoder {
+  export interface LosslessDecoder {
     decompress(
       buffer: ArrayBuffer,
       byteOffset?: number,
       length?: number
     ): ArrayBuffer;
   }
-  interface JpegModule {
-    lossless: {
-      Decoder: new () => LosslessDecoder;
-    };
-  }
-  const jpeg: JpegModule;
+  export type DecoderConstructor = new () => LosslessDecoder;
+  export const Decoder: DecoderConstructor | undefined;
+  export const lossless: { Decoder?: DecoderConstructor } | undefined;
+  const jpeg: {
+    Decoder?: DecoderConstructor;
+    lossless?: { Decoder?: DecoderConstructor };
+  };
   export default jpeg;
 }
 

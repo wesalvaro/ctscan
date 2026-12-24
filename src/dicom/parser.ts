@@ -1,6 +1,6 @@
 import * as dicomParser from 'dicom-parser';
 import { inflateSync } from 'fflate';
-import jpegLosslessModule from 'jpeg-lossless-decoder-js';
+import * as jpegLosslessNs from 'jpeg-lossless-decoder-js';
 import OpenJPEGWASM from '@cornerstonejs/codec-openjpeg/dist/openjpegwasm_decode.js';
 
 export interface ParsedSlice {
@@ -433,7 +433,15 @@ export async function parseDicomFile(
         transferSyntaxUid === '1.2.840.10008.1.2.4.57' ||
         transferSyntaxUid === '1.2.840.10008.1.2.4.70'
       ) {
-        const decoder = new jpegLosslessModule.lossless.Decoder();
+        const DecoderCtor =
+          jpegLosslessNs.Decoder ??
+          jpegLosslessNs.lossless?.Decoder ??
+          jpegLosslessNs.default?.lossless?.Decoder ??
+          jpegLosslessNs.default?.Decoder;
+        if (!DecoderCtor) {
+          throw new Error('JPEG Lossless decoder unavailable in bundle');
+        }
+        const decoder = new DecoderCtor();
         const aligned = new Uint8Array(frameBytes.byteLength);
         aligned.set(frameBytes);
         const decodedBuf = decoder.decompress(aligned.buffer, 0, aligned.byteLength);
