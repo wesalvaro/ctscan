@@ -6,7 +6,8 @@ A portable, 100% offline, single-file static website for exploring DICOM (`.dcm`
 
 ## Features
 
-- **100% Offline & Portable (`dist/index.html`)**: Bundles into a single self-contained HTML file (~485 KB) with strict CSP (`connect-src 'none'`). Open it directly via `file://` by double-clicking `dist/index.html`, or deploy it to any static file host (GitHub Pages, S3, Cloudflare Pages, Nginx).
+- **Installable Offline App (PWA)**: Visit https://wesalvaro.github.io/ctscan/ and click **Install App** (or Safari *File → Add to Dock…* / *Add to Home Screen*) to run in a standalone window with full offline Service Worker caching and `.dcm` OS file handling.
+- **Portable Single-File Offline HTML (`dist/ct-volume-viewer.html`)**: Click **Download Offline HTML** from the web app (or run `just build`) to get a single ~488 KB self-contained HTML file with strict `connect-src 'none'` CSP that opens directly via `file://` with zero server or installation.
 - **Broad DICOM Compatibility**: Drag-and-drop or pick a folder, multiple `.dcm` files, extensionless hospital CD images, or `.zip` archives. Supports:
   - Uncompressed Implicit/Explicit VR Little & Big Endian, Deflated Explicit VR
   - RLE Lossless, JPEG Baseline/Extended, JPEG Lossless, and JPEG 2000 (inline WASM, zero `fetch()`)

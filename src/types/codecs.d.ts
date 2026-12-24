@@ -96,3 +96,21 @@ declare module '@cornerstonejs/codec-openjpeg/dist/openjpegwasm_decode.js' {
 
 /** Injected at build time by scripts/build.mjs (base64 encoded openjpegwasm_decode.wasm) */
 declare const __OPENJPEG_WASM_B64__: string;
+
+interface BeforeInstallPromptEvent extends Event {
+  readonly platforms: string[];
+  readonly userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+  prompt(): Promise<void>;
+}
+
+interface LaunchParams {
+  readonly files: ReadonlyArray<{ getFile(): Promise<File> }>;
+}
+
+interface LaunchQueue {
+  setConsumer(consumer: (launchParams: LaunchParams) => void): void;
+}
+
+interface Window {
+  launchQueue?: LaunchQueue;
+}

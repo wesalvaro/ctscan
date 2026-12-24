@@ -21,9 +21,9 @@ watch:
 # Run typecheck and build
 check: typecheck build
 
-# Open the offline standalone HTML directly in the default browser (file://, no server!)
+# Open the standalone offline HTML directly in the default browser (file://, no server!)
 open: build
-    open dist/index.html
+    open dist/ct-volume-viewer.html
 
 # Clean generated build artifacts
 clean:

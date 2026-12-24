@@ -102,6 +102,105 @@ class CtViewerApp {
     this.setupInspectorControls();
     this.setupTopbarControls();
     this.setupKeyboardShortcuts();
+    this.setupPwaAndOfflineInstall();
+  }
+
+  private setupPwaAndOfflineInstall(): void {
+    const isWeb =
+      window.location.protocol === 'https:' ||
+      window.location.protocol === 'http:';
+    const isStandalone =
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      Boolean((navigator as { standalone?: boolean }).standalone);
+
+    const actionsBar = mustEl<HTMLElement>('landing-app-actions');
+    const installLandingBtn = mustEl<HTMLButtonElement>('btn-install-landing');
+    const installTopBtn = mustEl<HTMLButtonElement>('btn-install-top');
+
+    // Only show Install / Download Offline HTML bar when served over HTTP(S)
+    if (isWeb) {
+      actionsBar.classList.remove('hidden');
+      if (isStandalone) {
+        installLandingBtn.classList.add('hidden');
+      }
+    }
+
+    // Register offline Service Worker on HTTPS or localhost (never over file://)
+    const canRegisterSw =
+      'serviceWorker' in navigator &&
+      (window.location.protocol === 'https:' ||
+        window.location.hostname === 'localhost' ||
+        window.location.hostname === '127.0.0.1');
+
+    if (canRegisterSw) {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
+        // Ignore if opened in private browsing / disabled SW context
+      });
+    }
+
+    let deferredPrompt: BeforeInstallPromptEvent | null = null;
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e as BeforeInstallPromptEvent;
+      if (!isStandalone) {
+        installLandingBtn.classList.remove('hidden');
+        installTopBtn.classList.remove('hidden');
+      }
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredPrompt = null;
+      installLandingBtn.classList.add('hidden');
+      installTopBtn.classList.add('hidden');
+      this.showToast('CT Volume Viewer installed — available offline anytime.');
+    });
+
+    const handleInstallClick = async () => {
+      if (deferredPrompt) {
+        await deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          deferredPrompt = null;
+          installLandingBtn.classList.add('hidden');
+          installTopBtn.classList.add('hidden');
+        }
+        return;
+      }
+
+      // Helpful native browser fallback (Safari / Firefox)
+      const ua = navigator.userAgent;
+      const isIos = /iPad|iPhone|iPod/.test(ua);
+      const isSafari = /Safari/.test(ua) && !/Chrome|Chromium|Edg/.test(ua);
+      if (isIos) {
+        this.showToast('In Safari, tap Share → "Add to Home Screen" to install offline.');
+      } else if (isSafari) {
+        this.showToast('In Safari on macOS, choose File → "Add to Dock…" to install as a desktop app.');
+      } else {
+        this.showToast('Use your browser menu → "Install CT Volume Viewer" (or download the offline HTML file).');
+      }
+    };
+
+    installLandingBtn.addEventListener('click', () => void handleInstallClick());
+    installTopBtn.addEventListener('click', () => void handleInstallClick());
+
+    // Handle OS file associations when installed as a desktop PWA (.dcm / .zip)
+    if (window.launchQueue && typeof window.launchQueue.setConsumer === 'function') {
+      window.launchQueue.setConsumer(async (launchParams) => {
+        if (!launchParams.files || launchParams.files.length === 0) return;
+        const files: File[] = [];
+        for (const handle of launchParams.files) {
+          try {
+            files.push(await handle.getFile());
+          } catch {
+            // Skip unreadable handle
+          }
+        }
+        if (files.length > 0) {
+          await this.ingestFiles(files);
+        }
+      });
+    }
   }
 
   private ensureRenderers(): void {
